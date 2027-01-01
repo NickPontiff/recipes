@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recipes</title>
+  <meta name="description" content="A small cookbook of recipes distilled from TikTok videos, ready to cook from or import into your recipe app.">
+  <link rel="canonical" href="https://nickpontiff.github.io/recipes/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Recipes">
+  <meta property="og:description" content="A small cookbook of recipes distilled from TikTok videos.">
+  <meta property="og:url" content="https://nickpontiff.github.io/recipes/">
+  <meta name="theme-color" content="#fbf7f0">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <p class="eyebrow">The Cookbook</p>
+      <h1>Recipes worth keeping</h1>
+      <p>Dishes rescued from the scroll, written down properly, ready to cook from or import into your favorite recipe app.</p>
+    </header>
+
+    <div class="toolbar" id="toolbar" hidden>
+      <input id="search" class="search" type="search" placeholder="Search by name, tag, or ingredient…" autocomplete="off" aria-label="Search recipes by name, tag, or ingredient">
+      <div class="tag-filters" id="tag-filters" role="group" aria-label="Filter by tag"></div>
+    </div>
+
+    <p class="result-count" id="result-count" aria-live="polite"></p>
+    <ul class="recipe-grid" id="recipe-grid"></ul>
+
+    <section class="empty-state" id="empty-state" hidden>
+      <p class="emoji" aria-hidden="true">🍳</p>
+      <h2 id="empty-title">The cookbook is empty… for now</h2>
+      <p id="empty-message">No recipes have been saved yet. Once one is added, it will show up right here.</p>
+    </section>
+
+    <noscript>
+      <p class="empty-state">Turn on JavaScript to browse the recipe list.</p>
+    </noscript>
+  </main>
+
+  <footer class="site-footer">
+    Recipes adapted from TikTok videos · each page links back to its original creator.
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var grid = document.getElementById("recipe-grid");
+      var toolbar = document.getElementById("toolbar");
+      var search = document.getElementById("search");
+      var tagBar = document.getElementById("tag-filters");
+      var count = document.getElementById("result-count");
+      var empty = document.getElementById("empty-state");
+      var emptyTitle = document.getElementById("empty-title");
+      var emptyMessage = document.getElementById("empty-message");
+
+      var recipes = [];
+      var activeTag = null;
+
+      function formatDuration(iso) {
+        if (!iso) {
+          return "";
+        }
+        var match = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/.exec(iso);
+        if (!match) {
+          return "";
+        }
+        var minutes = (+match[1] || 0) * 1440 + (+match[2] || 0) * 60 + (+match[3] || 0);
+        var hours = Math.floor(minutes / 60);
+        var mins = minutes % 60;
+        if (hours && mins) {
+          return hours + " hr " + mins + " min";
+        }
+        if (hours) {
+          return hours + " hr";
+        }
+        return mins + " min";
+      }
+
+      function el(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) {
+          node.className = className;
+        }
+        if (text) {
+          node.textContent = text;
+        }
+        return node;
+      }
+
+      function haystack(recipe) {
+        return [recipe.title, recipe.description]
+          .concat(recipe.tags || [], recipe.ingredients || [])
+          .join(" \n ")
+          .toLowerCase();
+      }
+
+      function renderCard(recipe) {
+        var li = el("li", "card");
+        var link = el("a");
+        link.href = recipe.path || ("recipes/" + recipe.slug + ".html");
+
+        if (recipe.image) {
+          var img = el("img", "card-image");
+          img.src = recipe.image;
+          img.alt = "";
+          img.loading = "lazy";
+          img.decoding = "async";
+          link.appendChild(img);
+        } else {
+          var placeholder = el("div", "card-image placeholder", "🍽️");
+          placeholder.setAttribute("aria-hidden", "true");
+          link.appendChild(placeholder);
+        }
+
+        var body = el("div", "card-body");
+        body.appendChild(el("h2", null, recipe.title));
+        if (recipe.description) {
+          body.appendChild(el("p", null, recipe.description));
+        }
+
+        var meta = el("div", "card-meta");
+        var total = formatDuration(recipe.totalTime || recipe.cookTime || recipe.prepTime);
+        if (total) {
+          meta.appendChild(el("span", null, "⏱ " + total));
+        }
+        if (recipe.servings) {
+          meta.appendChild(el("span", null, "Serves " + recipe.servings));
+        }
+        if (meta.childNodes.length) {
+          body.appendChild(meta);
+        }
+
+        link.appendChild(body);
+        li.appendChild(link);
+        return li;
+      }
+
+      function showEmpty(title, message) {
+        emptyTitle.textContent = title;
+        emptyMessage.textContent = message;
+        empty.hidden = false;
+      }
+
+      function render() {
+        var terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        var matches = recipes.filter(function (recipe) {
+          if (activeTag && (recipe.tags || []).indexOf(activeTag) === -1) {
+            return false;
+          }
+          var text = recipe._search;
+          return terms.every(function (term) {
+            return text.indexOf(term) !== -1;
+          });
+        });
+
+        grid.replaceChildren.apply(grid, matches.map(renderCard));
+        empty.hidden = true;
+
+        if (!recipes.length) {
+          count.textContent = "";
+          showEmpty(
+            "The cookbook is empty… for now",
+            "No recipes have been saved yet. Once one is added, it will show up right here."
+          );
+          return;
+        }
+
+        if (!matches.length) {
+          count.textContent = "";
+          showEmpty("No matches", "Try a different ingredient, tag, or recipe name.");
+          return;
+        }
+
+        count.textContent = matches.length === recipes.length
+          ? recipes.length + (recipes.length === 1 ? " recipe" : " recipes")
+          : matches.length + " of " + recipes.length + " recipes";
+      }
+
+      function renderTags() {
+        var tags = [];
+        recipes.forEach(function (recipe) {
+          (recipe.tags || []).forEach(function (tag) {
+            if (tags.indexOf(tag) === -1) {
+              tags.push(tag);
+            }
+          });
+        });
+        tags.sort(function (a, b) {
+          return a.localeCompare(b);
+        });
+
+        var buttons = [null].concat(tags).map(function (tag) {
+          var button = el("button", "chip", tag || "All");
+          button.type = "button";
+          button.setAttribute("aria-pressed", String(tag === activeTag));
+          button.addEventListener("click", function () {
+            activeTag = tag;
+            renderTags();
+            render();
+          });
+          return button;
+        });
+        tagBar.replaceChildren.apply(tagBar, tags.length ? buttons : []);
+      }
+
+      search.addEventListener("input", render);
+
+      fetch("recipes.json", { cache: "no-cache" })
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error("HTTP " + response.status);
+          }
+          return response.json();
+        })
+        .then(function (data) {
+          recipes = Array.isArray(data) ? data : [];
+          recipes.forEach(function (recipe) {
+            recipe._search = haystack(recipe);
+          });
+          toolbar.hidden = recipes.length === 0;
+          renderTags();
+          render();
+        })
+        .catch(function () {
+          showEmpty(
+            "Couldn't load recipes",
+            "The recipe list failed to load. Check your connection and refresh the page."
+          );
+        });
+    })();
+  </script>
+</body>
+</html>
